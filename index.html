@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mis Décimos - Lotería de Navidad</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --primary: #1a56db;
+      --primary-hover: #1341a8;
+      --success: #0e9f6e;
+      --warn-bg: #fef3c7;
+      --warn-text: #92400e;
+      --info-bg: #e0f2fe;
+      --info-text: #075985;
+      --text: #111827;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+      --danger: #e02424;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; padding: 16px; background: var(--bg); color: var(--text); }
+    .container { max-width: 820px; margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+    h1 { margin: 0; font-size: 1.4rem; }
+    .status { font-size: 0.85rem; color: var(--muted); }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    .banner {
+      padding: 12px 14px;
+      border-radius: 8px;
+      margin-bottom: 16px;
+      font-size: 0.92rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      border: 1px solid transparent;
+    }
+    .banner.parcial { background: var(--warn-bg); color: var(--warn-text); border-color: #fcd34d; }
+    .banner.completo { background: var(--info-bg); color: var(--info-text); border-color: #7dd3fc; }
+    .banner strong { display: block; margin-bottom: 2px; }
+
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
+    .form-grid { display: grid; grid-template-columns: 110px 100px 1fr auto; gap: 8px; }
+    @media (max-width: 600px) {
+      .form-grid { grid-template-columns: 1fr 1fr; }
+      .form-grid input[type="text"]#desc, .form-grid button { grid-column: span 2; }
+    }
+    input { padding: 9px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.95rem; }
+    button { padding: 8px 13px; border: none; border-radius: 6px; background: var(--primary); color: #fff; font-weight: 600; cursor: pointer; font-size: 0.9rem; }
+    button:hover { background: var(--primary-hover); }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    button.secondary { background: #e5e7eb; color: #111827; }
+    button.secondary:hover { background: #d1d5db; }
+    button.del { background: transparent; color: var(--danger); padding: 4px 8px; font-size: 0.9rem; }
+    button.small { padding: 4px 8px; font-size: 0.78rem; }
+
+    .summary { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+    .summary-item { font-size: 0.9rem; color: var(--muted); }
+    .summary-item strong { display: block; font-size: 1.35rem; color: var(--text); }
+    .summary-item.prize strong { color: var(--success); }
+
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); font-size: 0.95rem; vertical-align: middle; }
+    th { color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: uppercase; }
+    .num { font-family: ui-monospace, monospace; font-weight: 700; font-size: 1.05rem; letter-spacing: 1px; }
+    .badge { display: inline-block; padding: 3px 8px; border-radius: 99px; font-size: 0.75rem; font-weight: 600; background: #def7ec; color: #03543f; margin-top: 2px; }
+    .badge.none { background: #f3f4f6; color: #6b7280; }
+    .badge.pending { background: #fef3c7; color: #92400e; }
+    .empty { text-align: center; color: var(--muted); padding: 20px; }
+    .toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Lotería de Navidad — Mis Números</h1>
+        <div class="status" id="estadoApi">Conectando con servicio de premios...</div>
+      </div>
+      <div class="actions">
+        <button class="secondary" onclick="cargarPremios()">Actualizar ahora</button>
+        <button id="btnComprobarTodo" onclick="comprobarTodosCompleto()" title="Consulta cada número individualmente para incluir pedrea y aproximaciones">Comprobar TODO (incl. pedrea)</button>
+      </div>
+    </header>
+
+    <!-- Banner que informa al usuario qué está consultando -->
+    <div id="modoBanner" class="banner parcial">
+      <div>
+        <strong id="modoTitulo">Modo: Solo premios principales y reintegro</strong>
+        <span id="modoDetalle">Esperando datos del sorteo...</span>
+      </div>
+    </div>
+
+    <div class="card summary">
+      <div class="summary-item">Total jugado <strong id="totalJugado">0,00 €</strong></div>
+      <div class="summary-item prize">Premio acumulado <strong id="totalPremio">0,00 €</strong></div>
+      <div class="summary-item">Balance <strong id="balance">0,00 €</strong></div>
+    </div>
+
+    <div class="card">
+      <form class="form-grid" id="formNumero" onsubmit="agregarNumero(event)">
+        <input type="text" id="numero" placeholder="Número (5)" maxlength="5" pattern="\d{1,5}" required />
+        <input type="number" id="importe" placeholder="€ jugados" step="0.01" min="0.01" value="20" required />
+        <input type="text" id="desc" placeholder="Descripción (ej: Oficina, Familia...)" required />
+        <button type="submit">Añadir</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <div class="toolbar">
+        <span class="status" id="contadorNumeros">0 números guardados</span>
+        <div class="actions">
+          <button class="secondary small" onclick="exportarJSON()">Exportar mis números</button>
+          <button class="secondary small" onclick="document.getElementById('importFile').click()">Importar mis números</button>
+          <input type="file" id="importFile" accept=".json" style="display:none" onchange="importarJSON(event)" />
+        </div>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Número</th>
+            <th>Descripción</th>
+            <th>Jugado</th>
+            <th>Premio</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="listaNumeros"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    // ⬇️ CAMBIA ESTA URL POR LA DE TU REPOSITORIO EN GITHUB ⬇️
+    const URL_PREMIOS = "https://raw.githubusercontent.com/regoleto/loteria/main/premios.json";
+    const URL_COMPROBAR_NUM = "https://api.elpais.com/ws/LoteriaNavidadPremiados?n=";
+
+    const IMPORTES_PREMIOS = {
+      numero1: { nombre: "1º (El Gordo)", porDecimo: 400000 },
+      numero2: { nombre: "2º Premio", porDecimo: 125000 },
+      numero3: { nombre: "3º Premio", porDecimo: 50000 },
+      numero4: { nombre: "4º Premio", porDecimo: 20000 },
+      numero5: { nombre: "4º Premio", porDecimo: 20000 },
+      numero6: { nombre: "5º Premio", porDecimo: 6000 },
+      numero7: { nombre: "5º Premio", porDecimo: 6000 },
+      numero8: { nombre: "5º Premio", porDecimo: 6000 },
+      numero9: { nombre: "5º Premio", porDecimo: 6000 },
+      numero10: { nombre: "5º Premio", porDecimo: 6000 },
+      numero11: { nombre: "5º Premio", porDecimo: 6000 },
+      numero12: { nombre: "5º Premio", porDecimo: 6000 },
+      numero13: { nombre: "5º Premio", porDecimo: 6000 }
+    };
+
+    let datosPremios = null;
+    // Cache de resultados individuales (incluyendo pedrea): { "12345": { premioDecimo: 100, fuente: "completa" } }
+    let cacheCompleta = {};
+    let misNumeros = JSON.parse(localStorage.getItem("loteria_mis_numeros") || "[]");
+
+    function guardar() {
+      localStorage.setItem("loteria_mis_numeros", JSON.stringify(misNumeros));
+    }
+
+    function normalizar(num) {
+      return String(num).trim().padStart(5, "0");
+    }
+
+    function sorteoTerminado() {
+      // En la API de El País: status 0 = no empezado, 1 = en curso, 2/3/4 = terminado / lista oficial
+      if (!datosPremios || datosPremios.status === undefined) return false;
+      return Number(datosPremios.status) >= 2;
+    }
+
+    function agregarNumero(e) {
+      e.preventDefault();
+      const num = normalizar(document.getElementById("numero").value);
+      const importe = parseFloat(document.getElementById("importe").value);
+      const desc = document.getElementById("desc").value.trim();
+
+      misNumeros.push({ id: Date.now(), numero: num, importe, desc });
+      guardar();
+      document.getElementById("formNumero").reset();
+      document.getElementById("importe").value = "20";
+      render();
+    }
+
+    function eliminarNumero(id) {
+      misNumeros = misNumeros.filter(n => n.id !== id);
+      guardar();
+      render();
+    }
+
+    // Exportar lista de décimos a un archivo JSON
+    function exportarJSON() {
+      if (misNumeros.length === 0) {
+        alert("No hay números para exportar.");
+        return;
+      }
+      const blob = new Blob([JSON.stringify(misNumeros, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `mis_decimos_navidad_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // Importar lista de décimos desde un archivo JSON
+    function importarJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const data = JSON.parse(e.target.result);
+          if (!Array.isArray(data)) throw new Error("Formato inválido");
+          const validos = data
+            .filter(item => item.numero !== undefined && item.importe !== undefined)
+            .map((item, idx) => ({
+              id: Date.now() + idx,
+              numero: normalizar(item.numero),
+              importe: parseFloat(item.importe) || 20,
+              desc: String(item.desc || "").trim()
+            }));
+          if (confirm(`Se han encontrado ${validos.length} números. ¿Quieres REEMPLAZAR tu lista actual? (Aceptar = reemplazar, Cancelar = añadir a los existentes)`)) {
+            misNumeros = validos;
+          } else {
+            misNumeros = [...misNumeros, ...validos];
+          }
+          guardar();
+          render();
+        } catch (err) {
+          alert("El archivo de premios no tiene un formato válido.");
+        }
+        event.target.value = "";
+      };
+      reader.readAsText(file);
+    }
+
+    // Consultar UN número contra el endpoint completo (incluye pedrea y aproximaciones)
+    async function consultarNumeroCompleto(numero) {
+      const resp = await fetch(`${URL_COMPROBAR_NUM}${numero}&t=${Date.now()}`);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      let texto = (await resp.text()).trim();
+      if (texto.includes("=")) {
+        texto = texto.split("=").slice(1).join("=");
+      }
+      const json = JSON.parse(texto);
+      // El campo "premio" suele venir en € por décimo de 20 € (o 0 si no tiene premio)
+      const premioDecimo = Number(json.premio || 0);
+      cacheCompleta[numero] = { premioDecimo, actualizado: new Date().toLocaleTimeString("es-ES") };
+      return premioDecimo;
+    }
+
+    async function comprobarUno(numero) {
+      try {
+        await consultarNumeroCompleto(numero);
+        render();
+      } catch (e) {
+        alert(`No se pudo comprobar el número ${numero}. Es posible que la API esté saturada.`);
+      }
+    }
+
+    async function comprobarTodosCompleto() {
+      if (misNumeros.length === 0) return;
+      const btn = document.getElementById("btnComprobarTodo");
+      const estado = document.getElementById("estadoApi");
+      btn.disabled = true;
+      btn.textContent = "Comprobando...";
+
+      let ok = 0;
+      const unicos = [...new Set(misNumeros.map(n => n.numero))];
+      for (const num of unicos) {
+        try {
+          await consultarNumeroCompleto(num);
+          ok++;
+        } catch (e) {
+          // Seguimos con el resto aunque falle uno
+        }
+      }
+
+      estado.textContent = `Comprobación completa realizada (${ok}/${unicos.length} números consultados)`;
+      btn.disabled = false;
+      btn.textContent = "Comprobar TODO (incl. pedrea)";
+      actualizarBanner();
+      render();
+    }
+
+    function calcularPremio(numero, importeJugado) {
+      const factor = importeJugado / 20;
+
+      // Si ya tenemos el dato de la consulta completa para este número, lo usamos con prioridad
+      if (cacheCompleta[numero]) {
+        const premio = cacheCompleta[numero].premioDecimo * factor;
+        if (premio > 0) {
+          return { total: premio, etiqueta: "Consulta completa (incl. pedrea)", tipo: "ok" };
+        }
+        return { total: 0, etiqueta: "Sin premio (verificado)", tipo: "none" };
+      }
+
+      // Si no hay consulta completa, usamos los premios principales de GitHub
+      if (!datosPremios) return { total: 0, etiqueta: "Sin datos aún", tipo: "pending" };
+
+      for (const [clave, info] of Object.entries(IMPORTES_PREMIOS)) {
+        const valor = datosPremios[clave];
+        if (valor !== undefined && valor !== -1 && normalizar(valor) === numero) {
+          return { total: info.porDecimo * factor, etiqueta: info.nombre, tipo: "ok" };
+        }
+      }
+
+      const gordo = datosPremios.numero1;
+      if (gordo !== undefined && gordo !== -1 && normalizar(gordo).slice(-1) === numero.slice(-1)) {
+        return { total: 20 * factor, etiqueta: "Reintegro", tipo: "ok" };
+      }
+
+      return { total: 0, etiqueta: "Solo principales (no pedrea)", tipo: "pending" };
+    }
+
+    function actualizarBanner() {
+      const banner = document.getElementById("modoBanner");
+      const titulo = document.getElementById("modoTitulo");
+      const detalle = document.getElementById("modoDetalle");
+
+      const todosVerificados = misNumeros.length > 0 && misNumeros.every(n => Boolean(cacheCompleta[n.numero]));
+      const terminado = sorteoTerminado();
+
+      if (todosVerificados) {
+        banner.className = "banner completo";
+        titulo.textContent = "Modo: Consulta completa (premios principales, pedrea y aproximaciones)";
+        detalle.textContent = "Todos tus números han sido verificados individualmente.";
+      } else if (terminado) {
+        banner.className = "banner completo";
+        titulo.textContent = "El sorteo ha finalizado — Ya puedes consultar TODO";
+        detalle.textContent = "Pulsa «Comprobar TODO (incl. pedrea)» para verificar también pedreas y aproximaciones.";
+      } else {
+        banner.className = "banner parcial";
+        titulo.textContent = "Modo: Solo premios principales y reintegro";
+        detalle.textContent = "El sorteo sigue en curso (o no hay datos de cierre aún). Las pedreas no aparecen en esta vista automática.";
+      }
+    }
+
+    function formatEur(val) {
+      return val.toLocaleString("es-ES", { style: "currency", currency: "EUR" });
+    }
+
+    function render() {
+      const tbody = document.getElementById("listaNumeros");
+      document.getElementById("contadorNumeros").textContent = `${misNumeros.length} número${misNumeros.length === 1 ? "" : "s"} guardado${misNumeros.length === 1 ? "" : "s"}`;
+      actualizarBanner();
+
+      if (misNumeros.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="empty">Añade tu primer número arriba o importa un JSON.</td></tr>';
+        document.getElementById("totalJugado").textContent = "0,00 €";
+        document.getElementById("totalPremio").textContent = "0,00 €";
+        document.getElementById("balance").textContent = "0,00 €";
+        return;
+      }
+
+      let sumJugado = 0;
+      let sumPremio = 0;
+
+      tbody.innerHTML = misNumeros.map(item => {
+        const res = calcularPremio(item.numero, item.importe);
+        sumJugado += item.importe;
+        sumPremio += res.total;
+        const badgeClass = res.tipo === "ok" ? "badge" : res.tipo === "pending" ? "badge pending" : "badge none";
+        return `
+          <tr>
+            <td class="num">${item.numero}</td>
+            <td>${item.desc}</td>
+            <td>${formatEur(item.importe)}</td>
+            <td>
+              <strong>${res.total > 0 ? formatEur(res.total) : "—"}</strong>
+              <div><span class="${badgeClass}">${res.etiqueta}</span></div>
+            </td>
+            <td style="white-space:nowrap;">
+              <button class="secondary small" onclick="comprobarUno('${item.numero}')" title="Comprobar pedrea de este número">?</button>
+              <button class="del" onclick="eliminarNumero(${item.id})" title="Eliminar">✕</button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+
+      const balance = sumPremio - sumJugado;
+      document.getElementById("totalJugado").textContent = formatEur(sumJugado);
+      document.getElementById("totalPremio").textContent = formatEur(sumPremio);
+      document.getElementById("balance").textContent = (balance >= 0 ? "+" : "") + formatEur(balance);
+    }
+
+    async function cargarPremios() {
+      const estado = document.getElementById("estadoApi");
+      try {
+        const resp = await fetch(`${URL_PREMIOS}?t=${Date.now()}`);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        datosPremios = await resp.json();
+        const fecha = datosPremios.ultima_actualizacion_utc
+          ? new Date(datosPremios.ultima_actualizacion_utc).toLocaleTimeString("es-ES")
+          : "Ahora";
+        estado.textContent = `Actualizado: ${fecha}`;
+      } catch (err) {
+        estado.textContent = "No se pudo leer el archivo de premios";
+      }
+      render();
+    }
+
+    cargarPremios();
+    setInterval(cargarPremios, 5 * 60 * 1000);
+  </script>
+</body>
+</html>

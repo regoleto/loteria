@@ -1,4 +1,5 @@
 import json
+import os
 import urllib.request
 from datetime import datetime, timezone
 
@@ -24,10 +25,17 @@ def obtener_premios():
 if __name__ == "__main__":
     try:
         datos = obtener_premios()
+
+        # Si la API devuelve un error (ej: sorteo cerrado o caída temporal),
+        # NO sobrescribimos premios.json si ya existe uno válido.
+        if "error" in datos and os.path.exists(ARCHIVO_SALIDA):
+            print(f"La API devolvió error ({datos.get('error')}). Se conserva el último premios.json válido.")
+            raise SystemExit(0)
+
         with open(ARCHIVO_SALIDA, "w", encoding="utf-8") as f:
             json.dump(datos, f, ensure_ascii=False, indent=2)
         print("Archivo premios.json actualizado correctamente.")
+
     except Exception as e:
-        print(f"Error al obtener premios: {e}")
-        # No fallamos en silencio, pero evitamos sobrescribir con un archivo roto
-        raise SystemExit(1)
+        print(f"Error al obtener premios: {e}. Se conserva el archivo anterior si existe.")
+        raise SystemExit(0)

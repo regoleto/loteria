@@ -3,8 +3,10 @@ import os
 import urllib.request
 from datetime import datetime, timezone
 
-URL_RESUMEN = "https://api.elpais.com/ws/LoteriaNavidadPremiados?s=1"
+# URL_RESUMEN = "https://api.elpais.com/ws/LoteriaNavidadPremiados?s=1"
 ARCHIVO_SALIDA = "premios.json"
+URL_RESUMEN = "https://api-loteria.pabloclementeperez.com/output/LoteriaNavidadStatus.json"
+
 
 def obtener_premios():
     req = urllib.request.Request(
